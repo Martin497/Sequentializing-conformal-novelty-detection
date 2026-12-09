@@ -19,8 +19,6 @@
 data_generator <- function(nsim, nhyp, pis, alphas, param_bm, param_bc, param_amt, params_SeqMC,
                            peeking_times, peeking_times_AMT, B_large, B_small, filename) {
   ### Predefine vectors for power, FDR and mean number of permutations for different procedures
-  adaptive_method_hyperparameter <- 0.5
-
   normal_scores <- -as.matrix(read.csv("data/IF_normal_scores.csv", header = FALSE))
   fraud_scores <- -as.matrix(read.csv("data/IF_fraud_scores.csv", header = FALSE))
   print(mean(normal_scores))
@@ -62,12 +60,6 @@ data_generator <- function(nsim, nhyp, pis, alphas, param_bm, param_bc, param_am
   nperm_SeqBC <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
   result_SeqBC <- list()
 
-  # Sequentialized Monte Carlo via sampling algorithm
-  power_SeqMCsamp <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
-  FDR_SeqMCsamp <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
-  nperm_SeqMCsamp <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
-  result_SeqMCsamp <- list()
-  
   # Classical permutation p-value
   power_BH <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
   FDR_BH <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
@@ -81,14 +73,6 @@ data_generator <- function(nsim, nhyp, pis, alphas, param_bm, param_bc, param_am
   FDR_bc_old <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
   nperm_bc_old <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
 
-  # Classical permutation p-value (Storey's BH)
-  power_sBH <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
-  FDR_sBH <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
-  
-  # Classical permutation p-value with small B (Storey's BH)
-  power_sBH_smallB <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
-  FDR_sBH_smallB <- matrix(0, nsim, length(pis) * length(alphas) * length(nhyp))
-  
   count <- 1
   # Generate test statistics for all combinations of simulation parameters
   for (M in nhyp) {
@@ -126,8 +110,6 @@ data_generator <- function(nsim, nhyp, pis, alphas, param_bm, param_bc, param_am
           results_SeqMC <- sequential_BH(Z[, k], simZ_largeB, M, B_large, peeking_times, alpha, param_bm, param_bc, param_amt, params_SeqMC, peeking_times_AMT, "SeqMC")
           results_SeqBC <- sequential_BH(Z[, k], simZ_largeB, M, B_large, peeking_times, alpha, param_bm, param_bc, param_amt, params_SeqMC, peeking_times_AMT, "SeqBC")
 
-          results_SeqMCsamp <- sequential_BH(Z[, k], simZ_largeB, M, B_large, peeking_times, alpha, param_bm, param_bc, param_amt, params_SeqMC, peeking_times_AMT, "SeqMCsamp")
-
           # Calculate results
           result_bm[[k]] <- results_bm
           nperm_bm[k, count] <- results_bm$stop
@@ -159,11 +141,6 @@ data_generator <- function(nsim, nhyp, pis, alphas, param_bm, param_bc, param_am
           power_SeqBC[k, count] <- length(intersect(which(hypo[, k] == 1), results_SeqBC$rejects)) / max(1, sum(hypo[, k]))
           FDR_SeqBC[k, count] <- length(intersect(which(hypo[, k] == 0), results_SeqBC$rejects)) / max(1, length(results_SeqBC$rejects))
 
-          result_SeqMCsamp[[k]] <- results_SeqMCsamp
-          nperm_SeqMCsamp[k, count] <- results_SeqMCsamp$stop
-          power_SeqMCsamp[k, count] <- length(intersect(which(hypo[, k] == 1), results_SeqMCsamp$rejects)) / max(1, sum(hypo[, k]))
-          FDR_SeqMCsamp[k, count] <- length(intersect(which(hypo[, k] == 0), results_SeqMCsamp$rejects)) / max(1, length(results_SeqMCsamp$rejects))
-          
           ###############################################################################################
           ##################################### Benjamini-Hochberg ######################################
           ###############################################################################################
@@ -211,39 +188,6 @@ data_generator <- function(nsim, nhyp, pis, alphas, param_bm, param_bc, param_am
           power_bc_old[k, count] <- sum(hypo[, k] == 1 & ps_bc_old_BH <= alpha) / max(1, sum(hypo[, k]))
           FDR_bc_old[k, count] <- sum(hypo[, k] == 0 & ps_bc_old_BH <= alpha) / max(1, sum(ps_bc_old_BH <= alpha))
           nperm_bc_old[k, count] <- mean(time_fut)
-
-          ###############################################################################################
-          ################################# Storey's Benjamini-Hochberg #################################
-          ###############################################################################################
-          # Calculate classical permutation p-values
-          losses_largeB <- rep(0, M)
-          for (j in 1:M) {
-            losses_largeB[j] <- sum(simZ_largeB >= Z[j, k])
-          }
-          ps_perm <- (losses_largeB + 1) / (B_large + 1)
-          
-          m0_hat_largeB <- (1 + sum((1+losses_largeB)/(B_large+1) > adaptive_method_hyperparameter)) / (1-adaptive_method_hyperparameter)
-          alpha_prime_largeB = alpha*M/m0_hat_largeB
-          
-          # Apply BH to classical permutation p-values
-          ps_perm_sBH <- p.adjust(ps_perm, "fdr")
-          power_sBH[k, count] <- sum(hypo[, k] == 1 & ps_perm_BH <= alpha_prime_largeB) / max(1, sum(hypo[, k]))
-          FDR_sBH[k, count] <- sum(hypo[, k] == 0 & ps_perm_BH <= alpha_prime_largeB) / max(1, sum(ps_perm_BH <= alpha_prime_largeB))
-
-          # Calculate classical permutation p-values with small B
-          losses_smallB <- rep(0, M)
-          for (j in 1:M) {
-            losses_smallB[j] <- sum(simZ >= Z[j, k])
-          }
-          ps_perm_smallB <- (losses_smallB+1) / (B_small + 1)
-          
-          m0_hat_smallB <- (1 + sum((1+losses_smallB)/(B_small+1) > adaptive_method_hyperparameter)) / (1-adaptive_method_hyperparameter)
-          alpha_prime_smallB = alpha*M/m0_hat_smallB
-          
-          # Apply BH to classical permutation p-values with small B
-          ps_perm_sBH_smallB <- p.adjust(ps_perm_smallB, "fdr")
-          power_sBH_smallB[k, count] <- sum(hypo[, k] == 1 & ps_perm_BH_smallB <= alpha_prime_smallB) / max(1, sum(hypo[, k]))
-          FDR_sBH_smallB[k, count] <- sum(hypo[, k] == 0 & ps_perm_BH_smallB <= alpha_prime_smallB) / max(1, sum(ps_perm_BH_smallB <= alpha_prime_smallB))
         }
         count <- count + 1
       }
@@ -285,21 +229,15 @@ data_generator <- function(nsim, nhyp, pis, alphas, param_bm, param_bc, param_am
   FDR_SeqBC <- colMeans(FDR_SeqBC)
   nperm_SeqBC <- colMeans(nperm_SeqBC)
 
-  power_SeqMCsamp <- colMeans(power_SeqMCsamp)
-  FDR_SeqMCsamp <- colMeans(FDR_SeqMCsamp)
-  nperm_SeqMCsamp <- colMeans(nperm_SeqMCsamp)
-  
   # save results
   save(power_BH, FDR_BH, power_BH_smallB, FDR_BH_smallB, power_bc_old, FDR_bc_old, nperm_bc_old,
-    power_sBH, FDR_sBH, power_sBH_smallB, FDR_sBH_smallB,
     power_bm, FDR_bm, nperm_bm,
     power_bc, FDR_bc, nperm_bc,
     power_agg, FDR_agg, nperm_agg,
     power_amt, FDR_amt, nperm_amt,
     power_SeqMC, FDR_SeqMC, nperm_SeqMC,
     power_SeqBC, FDR_SeqBC, nperm_SeqBC,
-    power_SeqMCsamp, FDR_SeqMCsamp, nperm_SeqMCsamp,
-    result_bm, result_bc, result_agg, result_amt, results_SeqMC, results_SeqBC, results_SeqMCsamp,
+    result_bm, result_bc, result_agg, result_amt, results_SeqMC, results_SeqBC,
     file = filename
   )
 }
